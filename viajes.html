@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SCI - Control de Viajes</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body { 
+      font-family: Arial, sans-serif; 
+      background:#28d1b5e1; 
+      margin:0; 
+      padding:20px; 
+      color:#222; 
+      display:flex; 
+      justify-content:center; 
+    }
+    .container { text-align:center; max-width:900px; width:100%; }
+    h2 { margin-bottom:10px; }
+    #who { display:block; margin-bottom:20px; font-weight:600; color:#444; }
+    .btn { 
+      padding:12px; border:none; border-radius:6px; cursor:pointer; font-weight:600; color:white; width:100%; margin:6px 0; 
+      position: relative;
+    }
+    .btn-bus { background:#2563eb; }
+    .btn-bus.viajando { background:#f59e0b; }
+    .btn-bus.finalizado { background:#10b981; }
+    .btn-bus .badge {
+      position: absolute;
+      top:4px;
+      right:6px;
+      width:10px;
+      height:10px;
+      background:red;
+      border-radius:50%;
+    }
+    .btn-logout { background:#ef4444; margin-top:20px; }
+    .panel { 
+      background:white; padding:20px; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,0.1); margin-bottom:20px;
+    }
+    .panels-flex { display:flex; justify-content:space-between; gap:20px; }
+    .half { flex:1; }
+    .third { flex:1; }
+    .options-panel {
+      display:none; position:fixed; left:50%; top:50%;
+      transform:translate(-50%,-50%);
+      background:white; padding:18px; border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,0.2);
+      z-index:9999; max-width:90%; width:520px;
+    }
+    .options-panel h3 { margin:6px 0 12px; }
+    .options-panel button { margin:8px 6px 0 6px; padding:8px 14px; border:none; border-radius:6px; cursor:pointer; font-weight:600; }
+    .btn-cerrar { background:#9ca3af; color:white; }
+    .small { font-size:13px; color:#374151; margin-top:6px; text-align:left; }
+    .info-line { margin:6px 0; }
+    #registro-general { display:none; max-height:70vh; overflow-y:auto; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>Control de Viajes</h2>
+    <span id="who"></span>
+
+    <div class="panels-flex" id="panels-flex">
+      <div class="panel half" id="panel-disponibles">
+        <h3>Buses disponibles</h3>
+        <div id="lista-disponibles"></div>
+      </div>
+
+      <div class="panel half" id="panel-viajando">
+        <h3>Buses viajando</h3>
+        <div id="lista-viajando"></div>
+      </div>
+    </div>
+
+    <div class="panel third" id="panel-finalizado" style="display:none;">
+      <h3>Buses con viaje finalizado</h3>
+      <div id="lista-finalizado"></div>
+    </div>
+
+    <div class="panel" id="panel-bus-seleccionado" style="display:none;"></div>
+
+    <div class="options-panel" id="options-panel" aria-hidden="true">
+      <h3>Registro de Incidentes</h3>
+      <div id="opt-info" class="small"></div>
+      <div style="text-align:center;">
+        <button id="cerrarOptBtn" class="btn-cerrar">Cerrar</button>
+      </div>
+    </div>
+
+    <div class="panel third" id="registro-general">
+      <h3>Registro General</h3>
+      <div id="lista-registro"></div>
+      <button class="btn btn-cerrar" onclick="cerrarRegistro()">Cerrar Registro</button>
+      <button class="btn btn-cerrar" style="background:#ef4444;" onclick="borrarRegistroGeneral()">Borrar Todo</button>
+    </div>
+
+    <button class="btn btn-logout" onclick="logout()">Cerrar Sesión</button>
+    <br>
+    <button class="btn" style="background:#6b7280; display:none;" id="btn-ver-registro" onclick="verRegistro()">Ver Registro General</button>
+  </div>
+
+  <script>
+    const user = JSON.parse(sessionStorage.getItem('sci_user'));
+    if (!user) window.location.href = 'index.html';
+    const isAdmin = user.role === 'admin';
+    document.getElementById('who').innerText = `${user.username} (${user.role})`;
+
+    if (isAdmin) {
+      document.getElementById("panel-finalizado").style.display = "block";
+      document.getElementById("btn-ver-registro").style.display = "inline-block";
+    }
+
+    let buses = JSON.parse(localStorage.getItem("sci_buses")) || [
+      { id:1, viajando:false, finalizado:false, incidenteNotificado:false, incidentes:[], horaSalida:null, destino:null },
+      { id:2, viajando:false, finalizado:false, incidenteNotificado:false, incidentes:[], horaSalida:null, destino:null },
+      { id:3, viajando:false, finalizado:false, incidenteNotificado:false, incidentes:[], horaSalida:null, destino:null },
+      { id:4, viajando:false, finalizado:false, incidenteNotificado:false, incidentes:[], horaSalida:null, destino:null },
+      { id:5, viajando:false, finalizado:false, incidenteNotificado:false, incidentes:[], horaSalida:null, destino:null }
+    ];
+
+    let registroGeneral = JSON.parse(localStorage.getItem("registro_general")) || [];
+
+    function guardarEstado() { 
+      localStorage.setItem("sci_buses", JSON.stringify(buses)); 
+      localStorage.setItem("registro_general", JSON.stringify(registroGeneral));
+    }
+
+    function renderBuses() {
+      const disponiblesDiv = document.getElementById("lista-disponibles");
+      const viajandoDiv = document.getElementById("lista-viajando");
+      const finalizadoDiv = document.getElementById("lista-finalizado");
+
+      disponiblesDiv.innerHTML = "";
+      viajandoDiv.innerHTML = "";
+      if (isAdmin) finalizadoDiv.innerHTML = "";
+
+      buses.forEach(bus => {
+        const btn = document.createElement("button");
+        btn.className = "btn btn-bus" + (bus.viajando ? " viajando" : bus.finalizado ? " finalizado" : "");
+        btn.innerText = "Bus " + bus.id;
+        btn.onclick = () => abrirBus(bus.id);
+
+        if (isAdmin && bus.incidenteNotificado && bus.viajando) {
+          const badge = document.createElement("span");
+          badge.className = "badge";
+          btn.appendChild(badge);
+        }
+
+        if (bus.finalizado && isAdmin) {
+          finalizadoDiv.appendChild(btn);
+
+          const liberarBtn = document.createElement("button");
+          liberarBtn.innerText = "Marcar como disponible";
+          liberarBtn.className = "btn";
+          liberarBtn.style.background = "#2563eb";
+          liberarBtn.onclick = () => liberarBus(bus.id);
+          finalizadoDiv.appendChild(liberarBtn);
+
+          // Resumen de llegada y retrasos
+          const resumenDiv = document.createElement("div");
+          resumenDiv.className = "small";
+          resumenDiv.style.textAlign = "left";
+          resumenDiv.style.margin = "10px 0 20px 0";
+
+          let horaSalida = bus.horaSalida ? new Date(bus.horaSalida) : null;
+          let horaEstimadoLlegada = horaSalida && bus.destino ? new Date(horaSalida.getTime() + bus.destino * 60000) : null;
+          let retrasoTotal = bus.incidentes.reduce((sum, i) => sum + (i.demora || 0), 0);
+          let horaLlegadaReal = horaEstimadoLlegada ? new Date(horaEstimadoLlegada.getTime() + retrasoTotal*60000) : null;
+
+          const incidentesPorTipo = {};
+          bus.incidentes.forEach(i => {
+              if (!incidentesPorTipo[i.tipo]) incidentesPorTipo[i.tipo] = 0;
+              incidentesPorTipo[i.tipo] += i.demora;
+          });
+
+          let htmlResumen = `<b>Hora estimada:</b> ${horaEstimadoLlegada ? horaEstimadoLlegada.toLocaleString() : "No calculada"}<br>`;
+          htmlResumen += `<b>Hora real de llegada:</b> ${horaLlegadaReal ? horaLlegadaReal.toLocaleString() : "No calculada"}<br>`;
+          htmlResumen += `<b>Retraso total:</b> ${retrasoTotal} min<br>`;
+          htmlResumen += `<b>Detalle de incidentes:</b><br>`;
+          for (const tipo in incidentesPorTipo) {
+              htmlResumen += `- ${tipo}: ${incidentesPorTipo[tipo]} min<br>`;
+          }
+          resumenDiv.innerHTML = htmlResumen;
+          finalizadoDiv.appendChild(resumenDiv);
+
+          // Botón agregar a registro general
+          const agregarBtn = document.createElement("button");
+          agregarBtn.innerText = "Agregar a Registro General";
+          agregarBtn.className = "btn";
+          agregarBtn.style.background = "#8b5cf6";
+
+          // Deshabilitar si ya existe un registro para este viaje exacto
+          agregarBtn.disabled = registroGeneral.some(r => r.id === bus.id && r.horaSalida === (bus.horaSalida ? new Date(bus.horaSalida).toLocaleString() : ""));
+          agregarBtn.onclick = () => agregarRegistro(bus.id);
+          finalizadoDiv.appendChild(agregarBtn);
+
+        } else if (bus.viajando) {
+          viajandoDiv.appendChild(btn);
+        } else if (!bus.finalizado) {
+          disponiblesDiv.appendChild(btn);
+        }
+      });
+    }
+
+    function agregarRegistro(busId) {
+      const bus = buses.find(b => b.id === busId);
+      if (!bus) return;
+
+      // Crear un viajeId único basado en timestamp
+      const viajeId = Date.now();
+
+      // Verificar si ya existe este viaje
+      if (registroGeneral.some(r => r.id === bus.id && r.horaSalida === (bus.horaSalida ? new Date(bus.horaSalida).toLocaleString() : ""))) {
+        alert("Este viaje ya fue agregado al Registro General.");
+        return;
+      }
+
+      let horaSalida = bus.horaSalida ? new Date(bus.horaSalida) : null;
+      let horaEstimadoLlegada = horaSalida && bus.destino ? new Date(horaSalida.getTime() + bus.destino*60000) : null;
+      let retrasoTotal = bus.incidentes.reduce((sum,i)=>sum+(i.demora||0),0);
+      let horaLlegadaReal = horaEstimadoLlegada ? new Date(horaEstimadoLlegada.getTime() + retrasoTotal*60000) : null;
+
+      const registroBus = {
+        id: bus.id,
+        viajeId,
+        horaSalida: horaSalida ? horaSalida.toLocaleString() : "No registrada",
+        horaEstimadoLlegada: horaEstimadoLlegada ? horaEstimadoLlegada.toLocaleString() : "No calculada",
+        horaLlegadaReal: horaLlegadaReal ? horaLlegadaReal.toLocaleString() : "No calculada",
+        retrasoTotal,
+        incidentes: [...bus.incidentes]
+      };
+
+      registroGeneral.push(registroBus);
+      guardarEstado();
+      alert("Bus " + bus.id + " agregado al Registro General.");
+      renderBuses();
+    }
+
+    function borrarRegistroGeneral() {
+      if (confirm("¿Seguro que deseas borrar todo el registro general?")) {
+        registroGeneral = [];
+        guardarEstado();
+        verRegistro();
+      }
+    }
+
+    function verRegistro() {
+      const panel = document.getElementById("registro-general");
+      const lista = document.getElementById("lista-registro");
+      lista.innerHTML = "";
+      if (registroGeneral.length===0) {
+        lista.innerHTML = "<p>No hay registros guardados.</p>";
+      } else {
+        registroGeneral.forEach(r=>{
+          let html = `<b>Bus ${r.id}</b><br>`;
+          html += `Hora salida: ${r.horaSalida}<br>`;
+          html += `Hora estimada: ${r.horaEstimadoLlegada}<br>`;
+          html += `Hora real: ${r.horaLlegadaReal}<br>`;
+          html += `Retraso total: ${r.retrasoTotal} min<br>`;
+          html += `Incidentes:<br>`;
+          if(r.incidentes.length===0) html+="- Ninguno<br>";
+          else r.incidentes.forEach(i=>{
+            html+=`- ${i.hora} — ${i.usuario} — ${i.tipo} — ${i.demora} min<br>`;
+          });
+          html+="<hr>";
+          lista.innerHTML += html;
+        });
+      }
+      panel.style.display = "block";
+    }
+
+    function cerrarRegistro() {
+      document.getElementById("registro-general").style.display = "none";
+    }
+
+    function abrirBus(num) {
+      const bus = buses.find(b => b.id === num);
+      if (!bus) return;
+
+      const busPanel = document.getElementById("panel-bus-seleccionado");
+      busPanel.style.display = "block";
+      document.getElementById("panels-flex").style.display = "none";
+      if (isAdmin) document.getElementById("panel-finalizado").style.display = "none";
+
+      if (!isAdmin) {
+        if (!bus.viajando) {
+          busPanel.innerHTML = `
+            <h3>Panel del Bus ${num}</h3>
+            <p>Selecciona destino:</p>
+            <select id="destino">
+              <option value="240">Destino 1 (4 horas)</option>
+              <option value="360">Destino 2 (6 horas)</option>
+              <option value="300">Destino 3 (5 horas)</option>
+            </select>
+            <br><br>
+            <button class="btn" style="background:#2563eb;" onclick="marcarSalida(${num})">Marcar Salida</button>
+            <br><br>
+            <button class="btn" style="background:#6b7280;" onclick="volver()">Volver</button>
+          `;
+        } else {
+          busPanel.innerHTML = `
+            <h3>Panel del Bus ${num}</h3>
+            <button class="btn" style="background:#f59e0b;" onclick="mostrarFormularioIncidente(${num})">Registrar Incidente</button>
+            <div id="form-incidente-${num}" style="display:none; margin-top:15px;"></div>
+            <br>
+            <button class="btn" style="background:#16a34a;" onclick="marcarLlegada(${num})">Marcar Llegada</button>
+            <button class="btn" style="background:#6b7280;" onclick="volver()">Volver</button>
+          `;
+        }
+      } else {
+        let horaSalida = bus.horaSalida ? new Date(bus.horaSalida) : null;
+        let horaLlegada = null;
+        if (horaSalida && bus.destino) {
+          horaLlegada = new Date(horaSalida.getTime() + bus.destino * 60000);
+        }
+        bus.incidenteNotificado = false;
+        guardarEstado();
+        renderBuses();
+        busPanel.innerHTML = `
+          <h3>Panel del Bus ${num}</h3>
+          <div class="info-line">Hora de salida: ${horaSalida ? horaSalida.toLocaleString() : "No registrada"}</div>
+          <div class="info-line">Hora estimada de llegada: ${horaLlegada ? horaLlegada.toLocaleString() : "No calculada"}</div>
+          <button class="btn" style="background:#2563eb;" onclick="mostrarRegistroAdmin(${num})">Ver Registros</button>
+          <br><br>
+          <button class="btn" style="background:#6b7280;" onclick="volver()">Volver</button>
+        `;
+      }
+    }
+
+    function mostrarRegistroAdmin(num) {
+      const bus = buses.find(b => b.id === num);
+      const panel = document.getElementById("options-panel");
+      let html = "";
+      if (bus.incidentes.length === 0) html = "<p>No hay incidentes registrados.</p>";
+      else {
+        bus.incidentes.forEach(i => {
+          html += `<p><b>${i.hora}</b> — ${i.usuario} — ${i.tipo} — ${i.demora} min</p>`;
+        });
+      }
+      document.getElementById("opt-info").innerHTML = html;
+      panel.style.display = "block";
+    }
+
+    document.getElementById("cerrarOptBtn").addEventListener("click", () => {
+      document.getElementById("options-panel").style.display = "none";
+      document.getElementById("panel-bus-seleccionado").style.display = "none";
+      document.getElementById("panels-flex").style.display = "flex";
+      if (isAdmin) document.getElementById("panel-finalizado").style.display = "block";
+    });
+
+    function mostrarFormularioIncidente(num) {
+      const div = document.getElementById(`form-incidente-${num}`);
+      div.style.display = "block";
+      div.innerHTML = `
+        <label>Tipo de incidente:</label><br>
+        <select id="tipoIncidente-${num}" onchange="toggleOtro(${num})">
+          <option value="">-- Selecciona --</option>
+          <option value="Retraso por tráfico">Retraso por tráfico</option>
+          <option value="Problema mecánico">Problema mecánico</option>
+          <option value="Condiciones climáticas">Condiciones climáticas</option>
+          <option value="Otro">Otro...</option>
+        </select>
+        <input type="text" id="otroIncidente-${num}" style="display:none; margin-top:5px;" placeholder="Describe el incidente">
+        <br><br>
+        <label>Tiempo de demora (minutos):</label><br>
+        <input type="number" id="tiempoDemora-${num}" min="1" placeholder="Ej: 15">
+        <br><br>
+        <button class="btn" style="background:#f59e0b;" onclick="registrarIncidente(${num})">Guardar Incidente</button>
+      `;
+    }
+
+    function toggleOtro(num) {
+      const select = document.getElementById(`tipoIncidente-${num}`);
+      const inputOtro = document.getElementById(`otroIncidente-${num}`);
+      inputOtro.style.display = select.value === "Otro" ? "block" : "none";
+    }
+
+    function registrarIncidente(num) {
+      const bus = buses.find(b => b.id === num);
+      if (!bus) return;
+      let tipo = document.getElementById(`tipoIncidente-${num}`).value;
+      if (tipo === "Otro") tipo = document.getElementById(`otroIncidente-${num}`).value || "Otro (sin detalle)";
+      let demora = parseInt(document.getElementById(`tiempoDemora-${num}`).value);
+      if (!tipo || !demora || demora <= 0) return alert("Completa el tipo de incidente y la demora válida (mayor a 0).");
+
+      bus.incidentes.push({ hora:new Date().toLocaleString(), usuario:user.username, tipo, demora });
+      if (!isAdmin) bus.incidenteNotificado = true;
+
+      guardarEstado();
+      renderBuses();
+      document.getElementById(`form-incidente-${num}`).innerHTML = "<i>Incidente registrado correctamente ✔</i>";
+    }
+
+    function marcarSalida(num) {
+      const bus = buses.find(b => b.id === num);
+      if (bus) {
+        const destinoSelect = document.getElementById("destino");
+        bus.viajando = true;
+        bus.finalizado = false;
+        bus.incidentes = [];
+        bus.horaSalida = new Date().toISOString();
+        bus.destino = parseInt(destinoSelect.value);
+        bus.incidenteNotificado = false;
+        guardarEstado();
+        renderBuses();
+        alert("Salida registrada para Bus " + num);
+      }
+    }
+
+    function marcarLlegada(num) {
+      const bus = buses.find(b => b.id === num);
+      if (bus) {
+        bus.viajando = false;
+        bus.finalizado = true;
+        guardarEstado();
+        renderBuses();
+        alert("Llegada registrada para Bus " + num);
+      }
+    }
+
+    function liberarBus(num) {
+      const bus = buses.find(b => b.id === num);
+      if (!bus) return;
+      bus.finalizado = false;
+      bus.viajando = false;
+      bus.horaSalida = null;
+      bus.destino = null;
+      bus.incidentes = [];
+      bus.incidenteNotificado = false;
+      guardarEstado();
+      renderBuses();
+      alert("Bus " + num + " ahora está disponible.");
+    }
+
+    function volver() {
+      document.getElementById("panel-bus-seleccionado").style.display = "none";
+      document.getElementById("panels-flex").style.display = "flex";
+      if (isAdmin) document.getElementById("panel-finalizado").style.display = "block";
+    }
+
+    function logout() {
+      sessionStorage.removeItem('sci_user');
+      window.location.href = 'index.html';
+    }
+
+    renderBuses();
+  </script>
+</body>
+</html>

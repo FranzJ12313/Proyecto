@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SCI - Login</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="login-container">
+    <img src="logo_ecosemh.jpeg" alt="Logo Ecosem H" class="logo">
+    <h1>SCI Ecosem H</h1>
+    <h2>Iniciar Sesión</h2>
+
+    <form id="loginForm">
+      <label for="username">Usuario:</label>
+      <input type="text" id="username" required>
+
+      <label for="password">Contraseña:</label>
+      <input type="password" id="password" required>
+
+      <button type="submit">Ingresar</button>
+    </form>
+
+    <p id="errorMsg" class="error"></p>
+
+    <!-- Cuadro con credenciales -->
+    <div class="credentials-box">
+      <h3>Usuarios</h3>
+      <table>
+        <tr>
+          <th>Usuario</th>
+          <th>Contraseña</th>
+          <th>Rol</th>
+        </tr>
+        <tr>
+          <td>admin</td>
+          <td>admin123</td>
+          <td>Administrador</td>
+        </tr>
+        <tr>
+          <td>empleado1</td>
+          <td>empleado123</td>
+          <td>Empleado</td>
+        </tr>
+        <tr>
+          <td>empleado2</td>
+          <td>empleado123</td>
+          <td>Empleado</td>
+        </tr>
+        <tr>
+          <td>empleado3</td>
+          <td>empleado123</td>
+          <td>Empleado</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
